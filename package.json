@@ -1,0 +1,9 @@
+{
+  "name": "ask-tejas-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend for the Ask Tejas chatbot on the AI Sandbox page.",
+  "engines": {
+    "node": ">=18"
+  }
+}
