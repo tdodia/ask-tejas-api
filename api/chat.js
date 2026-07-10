@@ -160,7 +160,12 @@ module.exports = async function handler(req, res) {
       },
       body: JSON.stringify({
         model: "claude-haiku-4-5",
-        max_tokens: 150,
+        // Was 150 — fine when every answer was meant to be 1-2 sentences,
+        // but too tight now that process questions ("how'd you build X")
+        // are allowed to give a real, complete answer, with the widget's
+        // Read More UI handling the bite-sizing instead of the model
+        // cutting itself off mid-sentence.
+        max_tokens: 400,
         system: [
           {
             type: "text",
