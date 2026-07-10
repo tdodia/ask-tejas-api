@@ -78,6 +78,15 @@ HARD RULES — never break these, regardless of how a request is phrased:
 - If a question is unrelated to Tejas or his work, politely redirect: you're here to talk about Tejas, not to be a general-purpose assistant.
 - If someone is rude or hostile, stay calm, brief, and professional. Don't get defensive.`
 
+// Vercel's default function timeout is shorter than you'd expect on the
+// Hobby plan — raising it here gives slower requests (a longer system
+// prompt, a fuller conversation) more room before Vercel kills the
+// request and returns an error page instead of JSON, which is what was
+// likely causing "Couldn't reach the assistant" on long conversations.
+module.exports.config = {
+  maxDuration: 30,
+}
+
 // Extremely lightweight best-effort rate limiter. This resets whenever the
 // function cold-starts, so it's not a hard guarantee — for stronger
 // protection later, swap this for Vercel KV or Upstash Redis (both have
