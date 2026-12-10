@@ -1,0 +1,5 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>t</title></head><body style="font:13px/1.45 monospace;padding:16px;width:1000px;white-space:pre-wrap"><div id="o"></div><img src="/api/wait?ms=9500" style="width:1px;height:1px"><script>
+var Q=['What case studies are in your portfolio?','Tell me about the Comcast line transfer project. What were the results?','What did you do on Ascensus FuturePlan?','Did the AI search at PPL ship?','What is Walk With Me NYC?','Are you running a marathon? For which charity?','What is GifForThat?','What did you do for New Horizons Impact?'];
+var o=document.getElementById('o');var out=new Array(Q.length);
+Q.forEach(function(q,i){fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q,history:[]})}).then(function(r){return r.text()}).then(function(t){var r;try{r=JSON.parse(t).reply||t}catch(e){r=t}out[i]='Q: '+q+'\nA: '+r+'\n';o.textContent=out.filter(Boolean).join('\n');}).catch(function(e){out[i]='Q: '+q+'\nERR '+e.message;o.textContent=out.filter(Boolean).join('\n');});});
+</script></body></html>
