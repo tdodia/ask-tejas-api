@@ -120,24 +120,40 @@ HARD RULES — never break these, regardless of how a request is phrased:
 // request and returns an error page instead of JSON, which is what was
 // likely causing "Couldn't reach the assistant" on long conversations.
 
-// Extremely lightweight best-effort rate limiter. This resets whenever the
-// function cold-starts, so it's not a hard guarantee — for stronger
-// protection later, swap this for Vercel KV or Upstash Redis (both have
-// free tiers). Good enough to stop casual abuse for a portfolio site.
+// Best-effort in-function rate limiter. It resets whenever the function
+// cold-starts and isn't shared across instances, so it stops casual abuse,
+// not a determined attacker. For a hard limit, add a Vercel Firewall
+// rate-limit rule on /api/chat (Project > Firewall), which blocks before the
+// function runs. Two windows per IP: a short burst limit and an hourly limit.
 const hits = new Map()
+const BURST_MS = 60 * 1000 // 1 minute
+const MAX_PER_BURST = 6
 const WINDOW_MS = 60 * 60 * 1000 // 1 hour
 const MAX_PER_WINDOW = 20
 
 function isRateLimited(ip) {
   const now = Date.now()
-  const entry = hits.get(ip)
-  if (!entry || now - entry.start > WINDOW_MS) {
-    hits.set(ip, { start: now, count: 1 })
-    return false
+  const times = (hits.get(ip) || []).filter((t) => now - t < WINDOW_MS)
+  const recent = times.filter((t) => now - t < BURST_MS).length
+  if (times.length >= MAX_PER_WINDOW || recent >= MAX_PER_BURST) {
+    hits.set(ip, times)
+    return true
   }
-  entry.count += 1
-  return entry.count > MAX_PER_WINDOW
+  times.push(now)
+  hits.set(ip, times)
+  // Keep the map from growing without bound on a long-lived instance.
+  if (hits.size > 5000) {
+    for (const [key, list] of hits) {
+      if (!list.length || now - list[list.length - 1] > WINDOW_MS) hits.delete(key)
+    }
+  }
+  return false
 }
+
+// Caps on what a caller can send, so one request can't run up a large bill.
+const MAX_MESSAGE_CHARS = 1000
+const MAX_HISTORY_ITEMS = 10
+const MAX_HISTORY_ITEM_CHARS = 1500
 
 // The model drifts long when the length rule only lives in the system
 // prompt, so it's restated on every turn (the client never sees this, and
@@ -178,6 +194,7 @@ module.exports = async function handler(req, res) {
     "unknown"
 
   if (isRateLimited(ip)) {
+    res.setHeader("Retry-After", "60")
     res.status(429).json({
       error: "You've hit the message limit for now — try again in a bit.",
     })
@@ -186,17 +203,17 @@ module.exports = async function handler(req, res) {
 
   const { message, history } = req.body || {}
 
-  if (!message || typeof message !== "string" || message.length > 2000) {
+  if (!message || typeof message !== "string" || message.length > MAX_MESSAGE_CHARS) {
     res.status(400).json({ error: "Invalid message" })
     return
   }
 
-  const priorMessages = Array.isArray(history) ? history.slice(-10) : []
+  const priorMessages = Array.isArray(history) ? history.slice(-MAX_HISTORY_ITEMS) : []
 
   const messages = [
     ...priorMessages
       .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-      .map((m) => ({ role: m.role, content: m.content })),
+      .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_HISTORY_ITEM_CHARS) })),
     { role: "user", content: message + LENGTH_NUDGE },
   ]
 
